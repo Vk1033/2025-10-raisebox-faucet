@@ -1,4 +1,5 @@
 // SPDX-Lincense-Identifier: MIT
+//a use static verision of solidity
 pragma solidity ^0.8.30;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
@@ -58,7 +59,6 @@ contract RaiseBoxFaucet is ERC20, Ownable {
         uint256 sepEthDrip_,
         uint256 dailySepEthCap_
     ) ERC20(name_, symbol_) Ownable(msg.sender) {
-
         faucetDrip = faucetDrip_;
         sepEthAmountToDrip = sepEthDrip_;
         dailySepEthCap = dailySepEthCap_;
@@ -107,6 +107,7 @@ contract RaiseBoxFaucet is ERC20, Ownable {
     /// @param amount Number of tokens to mint
 
     function mintFaucetTokens(address to, uint256 amount) public onlyOwner {
+        //q, why even do this? just use address(this) directly
         if (to != address(this)) {
             revert RaiseBoxFaucet_MiningToNonContractAddressFailed();
         }
@@ -121,6 +122,7 @@ contract RaiseBoxFaucet is ERC20, Ownable {
     }
 
     /// @notice Burns faucet tokens held by the contract
+    //q why sent to owner then burn, is it necessary?
     /// @dev Transfers tokens to owner first, then burns from owner
     /// @param amountToBurn Amount of tokens to burn
 
@@ -129,9 +131,11 @@ contract RaiseBoxFaucet is ERC20, Ownable {
 
         // transfer faucet balance to owner first before burning
         // ensures owner has a balance before _burn (owner only function) can be called successfully
+        // @audit-done entire balance is transferred, not amountToBurn
         _transfer(address(this), msg.sender, balanceOf(address(this)));
 
         _burn(msg.sender, amountToBurn);
+        // @audit-done no event emitted
     }
 
     /// @notice Adjust the daily claim limit for the contract
@@ -148,6 +152,7 @@ contract RaiseBoxFaucet is ERC20, Ownable {
             }
             dailyClaimLimit -= by;
         }
+        // @audit-done no event emitted
     }
 
     // claim tokens
@@ -172,6 +177,8 @@ contract RaiseBoxFaucet is ERC20, Ownable {
             revert RaiseBoxFaucet_OwnerOrZeroOrContractAddressCannotCallClaim();
         }
 
+        //q <= or < ?
+        // @audit-done can be <
         if (balanceOf(address(this)) <= faucetDrip) {
             revert RaiseBoxFaucet_InsufficientContractBalance();
         }
@@ -185,9 +192,11 @@ contract RaiseBoxFaucet is ERC20, Ownable {
         if (!hasClaimedEth[faucetClaimer] && !sepEthDripsPaused) {
             uint256 currentDay = block.timestamp / 24 hours;
 
+            //q, is it correct, check the division above
             if (currentDay > lastDripDay) {
                 lastDripDay = currentDay;
                 dailyDrips = 0;
+                //q, how zer?
                 // dailyClaimCount = 0;
             }
 
@@ -195,6 +204,7 @@ contract RaiseBoxFaucet is ERC20, Ownable {
                 hasClaimedEth[faucetClaimer] = true;
                 dailyDrips += sepEthAmountToDrip;
 
+                //q reentrancy? @audit-done rentrancy exists here
                 (bool success,) = faucetClaimer.call{value: sepEthAmountToDrip}("");
 
                 if (success) {
@@ -203,12 +213,16 @@ contract RaiseBoxFaucet is ERC20, Ownable {
                     revert RaiseBoxFaucet_EthTransferFailed();
                 }
             } else {
+                //q, check for all cases
                 emit SepEthDripSkipped(
                     faucetClaimer,
                     address(this).balance < sepEthAmountToDrip ? "Faucet out of ETH" : "Daily ETH cap reached"
                 );
             }
         } else {
+            //q why?
+            //@audit-done if dailySepEthCap/sepEthAmountToDrip isnt equal to dailyClaimLimit, this will be wrong
+
             dailyDrips = 0;
         }
 
@@ -217,6 +231,8 @@ contract RaiseBoxFaucet is ERC20, Ownable {
          * @param lastFaucetDripDay tracks the last day a claim was made
          * @notice resets the @param dailyClaimCount every 24 hours
          */
+        //q shouldnt this be up in top of func?
+        // @audit-done after 100 claims in a day, it doesnt work next time
         if (block.timestamp > lastFaucetDripDay + 1 days) {
             lastFaucetDripDay = block.timestamp;
             dailyClaimCount = 0;
@@ -235,6 +251,7 @@ contract RaiseBoxFaucet is ERC20, Ownable {
 
     /// @notice Refill Sepolia ETH into the faucet contract
     /// @param amountToRefill Amount of ETH being refilled (must equal msg.value)
+
     function refillSepEth(uint256 amountToRefill) external payable onlyOwner {
         require(amountToRefill > 0, "invalid eth amount");
 
@@ -255,6 +272,7 @@ contract RaiseBoxFaucet is ERC20, Ownable {
     // DONATION HANDLERS
     // -----------------------------------------------------------------------
 
+    //q, when which is triggered?
     /// @notice Accept ETH donations via `receive`
     receive() external payable {
         emit SepEthDonated(msg.sender, msg.value);
@@ -262,6 +280,7 @@ contract RaiseBoxFaucet is ERC20, Ownable {
 
     /// @notice Accept ETH donations via `fallback`
     fallback() external payable {
+        // @audit-done no check on msg.value
         emit SepEthDonated(msg.sender, msg.value);
     }
 

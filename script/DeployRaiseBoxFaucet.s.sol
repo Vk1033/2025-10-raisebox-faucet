@@ -1,4 +1,4 @@
-//SPDX-Lincense-Identifier: MIT
+//SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
 import {Script} from "forge-std/Script.sol";
@@ -9,13 +9,7 @@ contract DeployRaiseboxContract is Script {
 
     function run() public {
         vm.startBroadcast();
-        raiseBox = new RaiseBoxFaucet(
-            "raiseboxtoken",
-            "RB",
-            1000 * 10 ** 18,
-            0.005 ether,
-            1 ether
-        );
+        raiseBox = new RaiseBoxFaucet("raiseboxtoken", "RB", 1000 * 10 ** 18, 0.005 ether, 1 ether);
         vm.stopBroadcast();
     }
 }
